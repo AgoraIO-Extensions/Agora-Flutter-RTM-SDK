@@ -8,7 +8,7 @@ on:
   workflow_call:
     secrets:
       APP_ID:
-        required: true
+        required: false
 
 jobs:
   flutter_codestyle_check:
@@ -24,10 +24,12 @@ jobs:
       - name: Check Dart Format
         run: bash scripts/dart_pub_publish_check.sh
       - uses: axel-op/dart-package-analyzer@v3
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         id: analysis
         with:
           githubToken: ${{ secrets.GITHUB_TOKEN }}
       - name: Check scores
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         env:
           TOTAL: ${{ steps.analysis.outputs.total }}
           TOTAL_MAX: ${{ steps.analysis.outputs.total_max }}
@@ -37,6 +39,16 @@ jobs:
             echo Pub Score too low.
             exit 1
           fi
+      - name: Set up the score toolchain for read-only fork checks
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.6'
+          channel: stable
+          cache: true
+      - name: Check fork package score without publishing a check run
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: bash scripts/check_package_score.sh
 
   flutter_ut:
     name: Flutter unit test
