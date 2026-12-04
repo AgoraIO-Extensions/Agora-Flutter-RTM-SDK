@@ -1,0 +1,33 @@
+name: Check CI event policy
+on:
+  pull_request:
+    paths:
+      - .github/workflows/on_pr_external.yml
+      - .github/workflows/run_test.yml
+      - .github/workflows/run_sync_shengwang.yml
+      - .github/workflows/check_ci_policy.yml
+      - scripts/check_package_score.sh
+      - scripts/run_flutter_integration_test.sh
+      - scripts/test_flutter_integration_runner.py
+      - scripts/test_ci_policy.rb
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ruby scripts/test_ci_policy.rb
+      - run: python3 scripts/test_flutter_integration_runner.py
+  read_only_score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.6'
+          channel: stable
+          cache: true
+      - run: bash scripts/check_package_score.sh
