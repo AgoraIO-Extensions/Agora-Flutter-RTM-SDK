@@ -20,7 +20,20 @@ case "${PLATFORM}" in
 esac
 
 pushd "${MY_PATH}/../test_shard/integration_test_app"
-flutter pub get --verbose
-flutter test --verbose
-flutter test integration_test/integration_test.dart --reporter expanded --verbose
+for attempt in 1 2 3; do
+    if flutter pub get --verbose; then
+        break
+    else
+        status=$?
+    fi
+    # Pub exit 69 is an unavailable network resource. Keep the populated cache
+    # for a bounded retry; dependency-solving and test failures are never retried.
+    if [[ ${status} -ne 69 || ${attempt} -eq 3 ]]; then
+        exit "${status}"
+    fi
+    echo "Pub network unavailable (exit 69); retrying dependency fetch (${attempt}/3)." >&2
+    sleep "$((attempt * 5))"
+done
+flutter test --no-pub --verbose
+flutter test integration_test/integration_test.dart --no-pub --reporter expanded --verbose
 popd

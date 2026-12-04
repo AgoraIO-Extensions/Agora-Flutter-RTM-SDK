@@ -4,6 +4,8 @@ on:
     paths:
       - scripts/change_publisher.py
       - scripts/test_change_publisher.py
+      - scripts/run_flutter_integration_test.sh
+      - scripts/test_flutter_integration_runner.py
       - .github/workflows/*shengwang*.yml
   workflow_dispatch:
 permissions:
@@ -14,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/test_change_publisher.py
+      - run: python3 scripts/test_flutter_integration_runner.py
       - run: python3 scripts/change_publisher.py
       - uses: subosito/flutter-action@v2
         with:
