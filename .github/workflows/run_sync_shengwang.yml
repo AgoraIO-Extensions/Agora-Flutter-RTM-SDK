@@ -1,0 +1,74 @@
+name: 'run: sync RTM to Shengwang'
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: 'Existing development branch in both RTM repositories; main is reserved for release.'
+        type: string
+        required: true
+        default: 'dev/2.3.1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shengwang-rtm-sync-${{ inputs.target_branch }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'AgoraIO-Extensions/Agora-Flutter-RTM-SDK'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Validate development branch
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+        run: |
+          git check-ref-format "refs/heads/$TARGET_BRANCH"
+          case "$TARGET_BRANCH" in
+            dev/*|release/*|special/*) ;;
+            *) echo 'Select a development/release branch; this job does not update main.' >&2; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_branch }}
+          path: source
+          persist-credentials: false
+      - name: Convert Dart package identity
+        working-directory: source
+        run: python3 scripts/change_publisher.py
+      - uses: actions/checkout@v4
+        with:
+          repository: AgoraIO-Extensions/Shengwang-Flutter-RTM-SDK
+          ref: ${{ inputs.target_branch }}
+          path: target
+          token: ${{ secrets.GH_TOKEN }}
+      - name: Prepare converted tree on target checkout
+        run: |
+          rsync -a --delete --exclude='.git/' source/ target/
+          echo "Source commit: $(git -C source rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Create or update migration PR
+        id: pr
+        uses: peter-evans/create-pull-request@v7
+        with:
+          path: target
+          token: ${{ secrets.GH_TOKEN }}
+          base: ${{ inputs.target_branch }}
+          branch: codex/shengwang-sync/${{ inputs.target_branch }}
+          title: 'Sync Flutter RTM to Shengwang (${{ inputs.target_branch }})'
+          commit-message: 'feat: sync Flutter RTM package to Shengwang'
+          body: |
+            Converts the Agora Flutter RTM source to shengwang_rtm.
+            Native/Iris dependencies and ABI identifiers are retained.
+            Review the diff and CI before merging. This job does not publish or tag.
+      - name: Report PR
+        env:
+          PR_URL: ${{ steps.pr.outputs.pull-request-url }}
+        run: |
+          if [ -n "$PR_URL" ]; then
+            echo "[sync info] $PR_URL"
+          else
+            echo '[sync info] Target already matches the converted source; no PR needed.'
+          fi
