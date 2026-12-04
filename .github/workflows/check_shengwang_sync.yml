@@ -1,0 +1,26 @@
+name: Check Shengwang RTM conversion
+on:
+  pull_request:
+    paths:
+      - scripts/change_publisher.py
+      - scripts/test_change_publisher.py
+      - .github/workflows/*shengwang*.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  conversion:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/test_change_publisher.py
+      - run: python3 scripts/change_publisher.py
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze lib
+      - run: flutter pub get && flutter test
+        working-directory: test_shard/integration_test_app
