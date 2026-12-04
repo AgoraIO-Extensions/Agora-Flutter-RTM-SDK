@@ -110,11 +110,22 @@ jobs:
       - name: Select Xcode for the simulator runtime
         run: sudo xcode-select -switch /Applications/Xcode_16.4.app
       - uses: futureware-tech/simulator-action@v3
+        id: simulator
         with:
           model: 'iPhone 16'
+      - name: Wait for the selected simulator to finish booting
+        env:
+          CI_SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          xcrun simctl bootstatus "$CI_SIMULATOR_UDID" -b
+          open -a Simulator --args -CurrentDeviceUDID "$CI_SIMULATOR_UDID"
       - run: bash scripts/run_flutter_integration_test.sh "ios"
+        env:
+          CI_SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
       - name: Get ios crash logs
         if: always()
+        env:
+          CI_SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           sleep 30
 
@@ -123,6 +134,12 @@ jobs:
           CRASH_DIR="${HOME}/Library/Logs/DiagnosticReports/"
           OUTPUT_CRASH_DIR=./logs-ios/crash
           mkdir -p ${OUTPUT_CRASH_DIR}
+
+          if [ -n "$CI_SIMULATOR_UDID" ]; then
+            xcrun simctl spawn "$CI_SIMULATOR_UDID" log show --last 15m --style compact \
+              --predicate 'process == "Runner" AND (senderImagePath ENDSWITH "/Flutter" OR senderImagePath ENDSWITH "/libswiftCore.dylib")' \
+              > logs-ios/runner-startup.log 2>&1 || true
+          fi
 
           # Copy all files
           cp -RP $CRASH_DIR* $OUTPUT_CRASH_DIR || true

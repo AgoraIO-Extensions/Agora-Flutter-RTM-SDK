@@ -35,5 +35,9 @@ for attempt in 1 2 3; do
     sleep "$((attempt * 5))"
 done
 flutter test --no-pub --verbose
-flutter test integration_test/integration_test.dart --no-pub --reporter expanded --verbose
+if [[ ${PLATFORM} == "ios" && -n ${CI_SIMULATOR_UDID:-} ]]; then
+    flutter test integration_test/integration_test.dart --no-pub --reporter expanded --verbose -d "$CI_SIMULATOR_UDID"
+else
+    flutter test integration_test/integration_test.dart --no-pub --reporter expanded --verbose
+fi
 popd
