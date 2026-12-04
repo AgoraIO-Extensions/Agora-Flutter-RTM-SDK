@@ -4,6 +4,7 @@ on:
     paths:
       - .github/workflows/on_pr_external.yml
       - .github/workflows/run_test.yml
+      - .github/workflows/run_sync_shengwang.yml
       - .github/workflows/check_ci_policy.yml
       - scripts/check_package_score.sh
       - scripts/run_flutter_integration_test.sh
