@@ -204,14 +204,14 @@ jobs:
         run: flutter build ios --no-codesign
         working-directory: example
 
-  # This job aim to cover https://github.com/flutter/flutter/issues/135739
-  build_ios_xcode_15:
-    name: Build iOS with xcode 15.x
+  # Keep the Flutter 3.24 device build on a supported hosted image.
+  build_ios_xcode_16:
+    name: Build iOS with Xcode 16.4
     if: ${{ !contains(github.event.pull_request.labels.*.name, 'ci:skip') }}
     strategy:
       matrix:
         version: ["3.24.5"]
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v3
@@ -221,7 +221,7 @@ jobs:
           cache: true
       - run: | # https://github.com/actions/runner-images/issues/6746#issuecomment-1380042553
           # set xcode version to use for build
-          sudo xcode-select -switch /Applications/Xcode_15.4.app
+          sudo xcode-select -switch /Applications/Xcode_16.4.app
           # Print used xCode version
           xcode-select -print-path
           xcodebuild -version
