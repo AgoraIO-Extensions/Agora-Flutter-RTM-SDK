@@ -19,4 +19,8 @@ publisher = steps.find { |step| step['uses'] == 'axel-op/dart-package-analyzer@v
 raise 'Forks must not publish privileged check runs' unless publisher['if'].include?('head.repo.full_name == github.repository')
 raise 'Fork scoring gate is missing' unless steps.any? { |step| step['run'] == 'bash scripts/check_package_score.sh' && step['if'].include?('head.repo.full_name != github.repository') }
 raise 'Score threshold must remain 20' unless File.read(File.join(root, 'scripts/check_package_score.sh')).include?('--exit-code-threshold 20')
+sync = YAML.load_file(File.join(root, '.github/workflows/run_sync_shengwang.yml'))
+sync_events = sync['on'] || sync[true]
+raise 'Migration must remain manual-only' unless sync_events.keys == ['workflow_dispatch']
+raise 'Migration must run on the source repository only' unless sync.dig('jobs', 'sync', 'if').include?('AgoraIO-Extensions/Agora-Flutter-RTM-SDK')
 puts 'Read-only fork policy and score-gate regression passed'
