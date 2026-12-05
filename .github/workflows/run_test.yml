@@ -8,7 +8,7 @@ on:
   workflow_call:
     secrets:
       APP_ID:
-        required: true
+        required: false
 
 jobs:
   flutter_codestyle_check:
@@ -24,10 +24,12 @@ jobs:
       - name: Check Dart Format
         run: bash scripts/dart_pub_publish_check.sh
       - uses: axel-op/dart-package-analyzer@v3
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         id: analysis
         with:
           githubToken: ${{ secrets.GITHUB_TOKEN }}
       - name: Check scores
+        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         env:
           TOTAL: ${{ steps.analysis.outputs.total }}
           TOTAL_MAX: ${{ steps.analysis.outputs.total_max }}
@@ -37,6 +39,16 @@ jobs:
             echo Pub Score too low.
             exit 1
           fi
+      - name: Set up the score toolchain for read-only fork checks
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.6'
+          channel: stable
+          cache: true
+      - name: Check fork package score without publishing a check run
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: bash scripts/check_package_score.sh
 
   flutter_ut:
     name: Flutter unit test
@@ -110,11 +122,22 @@ jobs:
       - name: Select Xcode for the simulator runtime
         run: sudo xcode-select -switch /Applications/Xcode_16.4.app
       - uses: futureware-tech/simulator-action@v3
+        id: simulator
         with:
           model: 'iPhone 16'
+      - name: Wait for the selected simulator to finish booting
+        env:
+          CI_SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          xcrun simctl bootstatus "$CI_SIMULATOR_UDID" -b
+          open -a Simulator --args -CurrentDeviceUDID "$CI_SIMULATOR_UDID"
       - run: bash scripts/run_flutter_integration_test.sh "ios"
+        env:
+          CI_SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
       - name: Get ios crash logs
         if: always()
+        env:
+          CI_SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           sleep 30
 
@@ -123,6 +146,12 @@ jobs:
           CRASH_DIR="${HOME}/Library/Logs/DiagnosticReports/"
           OUTPUT_CRASH_DIR=./logs-ios/crash
           mkdir -p ${OUTPUT_CRASH_DIR}
+
+          if [ -n "$CI_SIMULATOR_UDID" ]; then
+            xcrun simctl spawn "$CI_SIMULATOR_UDID" log show --last 15m --style compact \
+              --predicate 'process == "Runner" AND (senderImagePath ENDSWITH "/Flutter" OR senderImagePath ENDSWITH "/libswiftCore.dylib")' \
+              > logs-ios/runner-startup.log 2>&1 || true
+          fi
 
           # Copy all files
           cp -RP $CRASH_DIR* $OUTPUT_CRASH_DIR || true
@@ -204,14 +233,14 @@ jobs:
         run: flutter build ios --no-codesign
         working-directory: example
 
-  # This job aim to cover https://github.com/flutter/flutter/issues/135739
-  build_ios_xcode_15:
-    name: Build iOS with xcode 15.x
+  # Keep the Flutter 3.24 device build on a supported hosted image.
+  build_ios_xcode_16:
+    name: Build iOS with Xcode 16.4
     if: ${{ !contains(github.event.pull_request.labels.*.name, 'ci:skip') }}
     strategy:
       matrix:
         version: ["3.24.5"]
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v3
@@ -221,7 +250,7 @@ jobs:
           cache: true
       - run: | # https://github.com/actions/runner-images/issues/6746#issuecomment-1380042553
           # set xcode version to use for build
-          sudo xcode-select -switch /Applications/Xcode_15.4.app
+          sudo xcode-select -switch /Applications/Xcode_16.4.app
           # Print used xCode version
           xcode-select -print-path
           xcodebuild -version
